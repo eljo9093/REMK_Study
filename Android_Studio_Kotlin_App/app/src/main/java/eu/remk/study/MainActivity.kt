@@ -637,7 +637,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     out.writeText(content, Charsets.UTF_8)
                     val uri = FileProvider.getUriForFile(
                         this@MainActivity,
-                        "${applicationId}.fileprovider",
+                        "${packageName}.fileprovider",
                         out
                     )
                     runOnUiThread {
