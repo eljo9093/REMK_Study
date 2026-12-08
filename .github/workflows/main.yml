@@ -1,0 +1,72 @@
+name: Build RE:MK Study v6.2 Android App (AAB + APK)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Gradle 8.11.1 einrichten
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Upload-Keystore vorbereiten
+        id: keystore
+        env:
+          STUDY_KEYSTORE_BASE64: ${{ secrets.STUDY_KEYSTORE_BASE64 }}
+          STUDY_KEYSTORE_PASS: ${{ secrets.STUDY_KEYSTORE_PASS }}
+          STUDY_KEY_ALIAS: ${{ secrets.STUDY_KEY_ALIAS }}
+          STUDY_KEY_PASS: ${{ secrets.STUDY_KEY_PASS }}
+        run: |
+          KS_FILE="$GITHUB_WORKSPACE/Android_Studio_Kotlin_App/app/remk_study_upload.jks"
+          if [ -n "$STUDY_KEYSTORE_BASE64" ]; then
+            echo "$STUDY_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+            echo "generated=false" >> $GITHUB_OUTPUT
+          else
+            keytool -genkeypair -v               -keystore "$KS_FILE"               -storepass "RemkStudy2026!"               -alias "remk_study_key"               -keypass "RemkStudy2026!"               -keyalg RSA -keysize 2048 -validity 10000               -dname "CN=RE:MK Study, OU=Coaching, O=Jochen Rube, L=Kuenzelsau, C=DE"
+            echo "generated=true" >> $GITHUB_OUTPUT
+          fi
+          echo "ks_path=$KS_FILE" >> $GITHUB_OUTPUT
+
+      - name: Release App Bundle (.aab) & Release APK bauen
+        working-directory: Android_Studio_Kotlin_App
+        env:
+          STUDY_KEYSTORE_PATH: ${{ steps.keystore.outputs.ks_path }}
+          STUDY_KEYSTORE_PASS: ${{ secrets.STUDY_KEYSTORE_PASS || 'RemkStudy2026!' }}
+          STUDY_KEY_ALIAS: ${{ secrets.STUDY_KEY_ALIAS || 'remk_study_key' }}
+          STUDY_KEY_PASS: ${{ secrets.STUDY_KEY_PASS || 'RemkStudy2026!' }}
+        run: |
+          gradle :app:bundleRelease :app:assembleRelease --no-daemon
+
+      - name: Artefakte benennen
+        run: |
+          mkdir -p dist
+          cp Android_Studio_Kotlin_App/app/build/outputs/bundle/release/app-release.aab dist/REMK-Study-v6.2-PlayStore.aab
+          cp Android_Studio_Kotlin_App/app/build/outputs/apk/release/app-release.apk dist/REMK-Study-v6.2-Release.apk
+
+      - name: Play Store AAB + Release APK hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: REMK-Study-v6.2-PlayStore-AAB-APK
+          path: dist/
+
+      - name: Upload-Keystore sichern (falls neu erzeugt)
+        if: steps.keystore.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Upload-Keystore-BITTE-EINMAL-SICHERN
+          path: Android_Studio_Kotlin_App/app/remk_study_upload.jks
